@@ -1,0 +1,19 @@
+# dependencies / build output
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# python caches / virtualenvs
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# runtime data (layout, per-user workspaces, quotas — lives outside the repo)
+data/
+
+# editor / OS
+.DS_Store
+*.log
+.env
+.env.*

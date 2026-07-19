@@ -1,0 +1,337 @@
+/* Kit components size themselves assuming border-box (same base as lilak_gui). */
+* { box-sizing: border-box; }
+
+html, body, #root { height: 100%; margin: 0; }
+body { background: var(--app-bg); color: var(--text-primary); font-family: var(--font-sans); }
+
+/* ── Files tab (FilesTab.jsx / FilesAdmin.jsx) ───────────────────────────────
+   Ported from nptoy's Files tab; nptoy's local var names are aliased to the
+   kit's semantic tokens here so the markup could stay close to the original. */
+.filesbrowse {
+  --panel: var(--surface); --line: var(--border-default); --fg: var(--text-primary);
+  --muted: var(--text-muted); --hover: var(--surface-3); --field: var(--surface-2);
+  --accent: var(--btn-primary-bg); --accent-fg: var(--btn-primary-text);
+  --accent-weak: var(--selection-bg); --bg: var(--app-bg);
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  display: flex; height: 100%; min-height: 0; background: var(--bg);
+}
+
+/* one panel box: the file browser (left) */
+.filespanel { flex: none; width: 320px; margin: 12px 0 12px 10px; display: flex; flex-direction: column;
+  min-height: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel);
+  box-shadow: var(--shadow); overflow: hidden; }
+.filespanel.wide { width: 560px; }
+/* copy mode: the list IS the destination picker — ring it in the accent colour */
+.filespanel.copying { border: 1.5px solid var(--accent); box-shadow: 0 0 0 3px var(--accent-weak); }
+.fphead { display: flex; align-items: center; gap: 8px; padding: 9px 11px; border-bottom: 1px solid var(--line); }
+.fptitle { flex: 1; font-size: 11px; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted);
+  font-weight: 600; }
+.fpicon { border: 0; background: transparent; color: var(--muted); cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; padding: 3px; border-radius: 6px; }
+.fpicon:hover { background: var(--hover); color: var(--fg); }
+.filesusage { font-family: var(--font-mono); font-size: 11px; color: var(--muted); white-space: nowrap; }
+.filesusage.over { color: var(--danger-text); font-weight: 600; }
+
+.filescrumb { display: flex; flex-wrap: wrap; align-items: center; gap: 1px; padding: 6px 12px 6px;
+  border-bottom: 1px solid var(--line); }
+.crumb { border: 0; background: transparent; color: var(--text-link); cursor: pointer; font-size: 12.5px;
+  padding: 2px 3px; border-radius: 5px; }
+.crumb:hover { background: var(--hover); }
+.crumbsep { color: var(--muted); font-size: 11.5px; margin: 0 1px; }
+
+.filessort { display: flex; align-items: center; gap: 4px; padding: 7px 12px; border-bottom: 1px solid var(--line); }
+.filessortlbl { font-size: 11px; color: var(--muted); margin-right: 2px; }
+.sortbtn { border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer;
+  font-size: 11.5px; padding: 3px 8px; border-radius: 6px; white-space: nowrap; }
+.sortbtn:hover { background: var(--hover); }
+.sortbtn.on { background: var(--accent-weak); border-color: var(--accent); color: var(--fg); font-weight: 600; }
+
+/* write toolbar (upload / new folder / new file / new shared folder) */
+.filestools { display: flex; flex-wrap: wrap; gap: 4px; padding: 7px 12px; border-bottom: 1px solid var(--line); }
+.ftool { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line);
+  background: var(--panel); color: var(--fg); cursor: pointer; font-size: 11.5px; padding: 3px 8px;
+  border-radius: 6px; white-space: nowrap; }
+.ftool:hover { background: var(--hover); }
+.ftool:disabled { opacity: 0.45; cursor: default; }
+
+/* inline name prompt (new folder / new file / rename / new shared folder) */
+.filesprompt { display: flex; align-items: center; gap: 6px; padding: 7px 12px; border-bottom: 1px solid var(--line); }
+.filesprompt input[type="text"], .filesprompt input:not([type]) { flex: 1; min-width: 0; padding: 4px 7px;
+  border-radius: 6px; border: 1px solid var(--input-border); background: var(--input-bg); color: var(--fg);
+  font-size: 12.5px; font-family: var(--font-mono); }
+.fpopen { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); white-space: nowrap; }
+
+.fileslist { flex: 1; overflow-y: auto; padding: 6px 8px 10px; min-height: 0; }
+/* Home file menu: new-file toolbar */
+.ftreebar { padding: 2px 2px 6px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.ftreenew { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; width: 100%;
+  border-radius: 7px; border: 1px dashed var(--border-strong); background: transparent; color: var(--muted);
+  font-size: 12.5px; cursor: pointer; justify-content: center; }
+.ftreenew:hover { background: var(--hover); color: var(--fg); }
+.ftreenewrow { display: flex; align-items: center; gap: 4px; }
+.ftreetarget { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+.ftreeinput { flex: 1; min-width: 0; height: 28px; padding: 3px 8px; border-radius: 6px;
+  border: 1px solid var(--input-border); background: var(--input-bg); color: var(--fg); font-size: 12.5px; }
+.ftreeinput:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+/* the folder a new file would be created in */
+.filerow.dir.target .filename { color: var(--accent); font-weight: 500; }
+/* Rows read like GitHub's file tree: 14px regular text, no bold, roomy hit area,
+   muted file marks with folders in a soft link-blue. */
+.filerow { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
+  border: 0; background: transparent; color: var(--fg); cursor: pointer; font-size: 14px;
+  padding: 7px 10px; border-radius: 0; box-sizing: border-box; line-height: 20px; }
+.filerow:hover { background: var(--hover); }
+/* selection: a plain gray square box (Finder-like) */
+.filerow.on { background: var(--surface-3); }
+.filerow.up { color: var(--muted); }
+/* tree chevron: expands/collapses a folder's subtree (double-click does too) */
+.fchev { width: 16px; flex: none; display: inline-flex; align-items: center; justify-content: center;
+  color: var(--muted); border-radius: 4px; cursor: pointer; }
+.fchev:hover { background: var(--hover); color: var(--fg); }
+.fchev.spacer { visibility: hidden; cursor: default; }
+.newtag { flex: none; font-size: 9.5px; font-weight: 500; letter-spacing: 0.03em; padding: 1px 5px;
+  border-radius: 999px; background: var(--accent); color: var(--accent-fg); }
+.fileicon { width: 18px; flex: none; display: inline-flex; align-items: center; justify-content: center;
+  color: var(--muted); }
+.filerow.dir .fileicon { color: var(--text-link); }
+.filename { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fowner { color: var(--muted); font-size: 11px; font-weight: 400; }
+/* per-row favorite star: dim until hovered/starred (rows are <button>, so the
+   star is a clickable <span role="button"> to avoid nested buttons) */
+.fstar { flex: none; display: inline-flex; align-items: center; padding: 2px; border-radius: 5px;
+  color: var(--muted); opacity: 0; cursor: pointer; }
+.filerow:hover .fstar, .fstar.on { opacity: 1; }
+.fstar:hover { background: var(--hover); color: var(--fg); }
+.fstar.on { color: var(--accent); }
+/* favorites panel rows: name line + full-path subline */
+.favrow { flex-direction: column; align-items: stretch; gap: 2px; }
+.favtop { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.favsub { font-family: var(--font-mono); font-size: 10.5px; color: var(--muted); padding-left: 26px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.filesize { font-family: var(--font-mono); font-size: 11px; color: var(--muted); flex: none; }
+.filestip { padding: 8px 12px; font-size: 11px; color: var(--muted); border-top: 1px solid var(--line); }
+.dnote { font-size: 11.5px; color: var(--muted); padding: 6px 8px; }
+.dnote.warn { color: var(--warning-text); }
+.dnote.ok { color: var(--success-text); }
+
+/* selected-file summary + actions, docked at the bottom of the browser panel */
+.filesel { flex: none; border-top: 1px solid var(--line); padding: 10px 12px; display: flex;
+  flex-direction: column; gap: 5px; }
+.fvname { font-weight: 500; font-size: 13px; color: var(--fg); word-break: break-all; }
+.fvpath { font-family: var(--font-mono); font-size: 11px; color: var(--muted); word-break: break-all; }
+.fvmeta { display: flex; gap: 8px; flex-wrap: wrap; color: var(--muted); font-size: 11.5px;
+  font-family: var(--font-mono); }
+.fvactions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 3px; }
+.fvactions .sbtn { display: inline-flex; align-items: center; gap: 5px; }
+.sbtn { border: 1px solid var(--line); border-radius: 7px; padding: 5px 11px; background: var(--panel);
+  color: var(--fg); cursor: pointer; font-size: 12px; }
+.sbtn:hover { background: var(--hover); }
+.sbtn.go { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); font-weight: 600; }
+.sbtn.go:hover { background: var(--btn-primary-hover); border-color: var(--btn-primary-hover); }
+.sbtn.stop { background: var(--btn-danger-bg); border-color: var(--btn-danger-bg); color: var(--btn-danger-text); font-weight: 600; }
+.sbtn:disabled { opacity: 0.45; cursor: default; }
+
+/* main area: preview / editor / admin — fills remaining width + full height */
+.filesmain { flex: 1; min-width: 0; min-height: 0; margin: 12px; position: relative; display: flex;
+  overflow: hidden; }
+.filesmain > * { flex: 1; min-width: 0; min-height: 0; }
+.fvtextwrap { display: flex; flex-direction: column; overflow: auto; gap: 8px; }
+.fvtext { margin: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 9px;
+  background: var(--field); color: var(--fg); font-family: var(--font-mono); font-size: 12.5px;
+  line-height: 1.5; white-space: pre; overflow: auto; flex: 1; }
+.feditbar { display: flex; align-items: center; gap: 8px; flex: none; }
+.feditbar .fvname { flex: 1; font-family: var(--font-mono); font-weight: 600; font-size: 12px; }
+.fvedit { flex: 1; min-height: 0; resize: none; padding: 14px 16px; border: 1px solid var(--border-focus);
+  border-radius: 9px; background: var(--field); color: var(--fg); font-family: var(--font-mono);
+  font-size: 12.5px; line-height: 1.5; outline: none; box-sizing: border-box; }
+.fvbinary { margin: auto; padding: 24px; border: 1px dashed var(--line); border-radius: 9px; color: var(--muted);
+  text-align: center; font-size: 13px; flex: none; }
+/* ── Home 탭 configure: React Flow graph (HomeTab.jsx) ───────────────────────
+   Node = a kind-tinted card: coloured header band (--kindc set per node) over a
+   mono detail body, LILAK-blue handles, smoothstep arrowed edges. */
+.cfgmain { background: var(--field); border: 1px solid var(--line); border-radius: 12px; }
+.cfgmain .react-flow { border-radius: 12px; }
+.cfgnode { width: 232px; border: 1px solid color-mix(in srgb, var(--kindc) 35%, var(--line));
+  border-radius: 10px; background: var(--panel); overflow: visible; font-size: 12.5px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 4px 14px rgba(15, 23, 42, 0.06); }
+.react-flow__node.selected .cfgnode { border-color: var(--kindc); box-shadow: 0 0 0 2px color-mix(in srgb, var(--kindc) 30%, transparent); }
+.cfgnodehead { display: flex; align-items: center; gap: 7px; padding: 7px 10px;
+  background: color-mix(in srgb, var(--kindc) 9%, var(--panel)); border-radius: 9px 9px 0 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--kindc) 22%, var(--line)); }
+/* the card body area rounds the bottom corners now the card is overflow:visible */
+.cfgbody:last-child, .cfgports:last-child { border-radius: 0 0 9px 9px; }
+.cfgkind { width: 8px; height: 8px; border-radius: 3px; flex: none; background: var(--kindc); }
+.cfgtitle { flex: 1; font-weight: 500; color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cfgtag { flex: none; font-size: 9.5px; letter-spacing: 0.05em; text-transform: uppercase;
+  color: var(--kindc); font-family: var(--font-mono); }
+.cfgedit { flex: none; border: 0; background: transparent; color: var(--muted); cursor: pointer;
+  display: inline-flex; align-items: center; padding: 2px; border-radius: 4px; }
+.cfgedit:hover { background: var(--hover); color: var(--fg); }
+.cfgbody { padding: 6px 10px 7px; display: flex; flex-direction: column; gap: 3px; }
+.cfgrow { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cfglink { color: var(--text-link); text-decoration: none; align-self: flex-start; }
+.cfglink:hover { text-decoration: underline; }
+.cfgdim { color: var(--muted); opacity: 0.6; }
+.cfgmono { font-family: var(--font-mono); color: var(--muted); display: block; }
+/* labelled ports on class cards: input (left) · output / keep (right) */
+.cfgports { border-top: 1px solid var(--line); padding: 4px 0 5px; display: flex; flex-direction: column; gap: 1px; }
+.cfgport { position: relative; display: flex; align-items: center; padding: 2px 12px;
+  font-size: 9.5px; letter-spacing: 0.05em; text-transform: uppercase; font-family: var(--font-mono);
+  color: var(--muted); }
+.cfgport.right { justify-content: flex-end; }
+.cfgport.keep { color: #8b5cf6; }
+.cfgport.keep .react-flow__handle { background: color-mix(in srgb, #8b5cf6 60%, var(--line)); }
+/* task 2-column ports: left (input) + right (register/keep/get) share rows */
+.cfgports2 { border-top: 1px solid var(--line); padding: 4px 0 5px; display: flex; flex-direction: column; gap: 1px; }
+.cfgrow2 { display: flex; align-items: center; justify-content: space-between; }
+.cfgpt { position: relative; display: flex; align-items: center; padding: 2px 12px;
+  font-size: 9.5px; letter-spacing: 0.05em; text-transform: uppercase; font-family: var(--font-mono); color: var(--muted); }
+.cfgpt.right { justify-content: flex-end; }
+.cfgpt.keep { color: #8b5cf6; }
+.cfgpt.keep .react-flow__handle { background: color-mix(in srgb, #8b5cf6 60%, var(--line)); }
+.cfgpt.empty { visibility: hidden; }
+.cfgedit.danger { color: var(--danger-text); }
+/* task left-column extras: move buttons + reference link (not uppercased) */
+.cfgmoverow { gap: 2px; }
+.cfgmovebtn { border: 1px solid var(--line); background: var(--panel); color: var(--muted); cursor: pointer;
+  display: inline-flex; align-items: center; padding: 1px 3px; border-radius: 5px; }
+.cfgmovebtn:hover { background: var(--hover); color: var(--fg); }
+.cfgpt .cfglink { text-transform: none; letter-spacing: 0; font-family: var(--font-sans); font-size: 10.5px;
+  color: var(--text-link); text-decoration: none; display: inline-flex; align-items: center; gap: 3px; }
+.cfgpt .cfglink:hover { text-decoration: underline; }
+.cfgpt .cfgdim { text-transform: none; letter-spacing: 0; font-family: var(--font-sans); font-size: 10.5px; color: var(--muted); }
+/* region frames: run · parameters | tasks | output */
+.cfgregion { width: 100%; height: 100%; border: 1.5px dashed var(--border-strong); border-radius: 14px;
+  background: color-mix(in srgb, var(--panel) 45%, transparent); }
+.cfgregionhead { display: flex; align-items: center; gap: 8px; padding: 8px 14px; }
+.cfgregiontitle { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--muted); font-weight: 600; }
+/* transient toast over the graph canvas */
+.cfgnote { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%);
+  padding: 7px 14px; border-radius: 8px; background: var(--fg); color: var(--panel);
+  font-size: 12.5px; box-shadow: var(--shadow); z-index: 6; }
+/* Home: canvas fills everything; menus float OVER it as a translucent panel */
+.cfghome { position: relative; }
+.cfgoverlay { position: absolute; left: 86px; top: 12px; bottom: 12px; z-index: 7; margin: 0;
+  background: var(--panel); border: 1px solid var(--line); box-shadow: var(--shadow);
+  backdrop-filter: none; -webkit-backdrop-filter: none; }
+.cfgopenparam { margin: 8px 10px 4px; width: calc(100% - 20px); justify-content: center; }
+/* parameter (par.) menu: group headers, then name (text) + value (editable) rows */
+.cfgpghead { padding: 7px 10px 4px; font-size: 11px; letter-spacing: 0.03em;
+  color: var(--text-link); font-weight: 600; border-bottom: 1px solid var(--line); }
+.cfgfilterhead { display: flex; align-items: center; justify-content: space-between; text-transform: none;
+  letter-spacing: 0; }
+.cfggrouphead { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left;
+  background: transparent; border: none; border-bottom: 1px solid var(--line); cursor: pointer; }
+.cfggrouphead:hover { background: var(--hover); }
+.cfggroupn { margin-left: auto; color: var(--muted); font-weight: 400; }
+/* tasks menu: one size smaller than the file list */
+.cfgtasks .filerow { font-size: 13px; padding: 5px 10px; line-height: 18px; }
+.cfgtasks .filename { font-size: 13px; }
+.cfgtasks .fowner { font-size: 10px; }
+.cfgtasks .cfgpghead { font-size: 10.5px; }
+.cfgprow { display: flex; align-items: center; gap: 6px; padding: 3px 10px 3px 10px; border-bottom: 1px solid var(--line); }
+/* comment-out toggle: a small "#" chip; highlighted when the row is commented */
+.cfgcmt { flex: none; width: 20px; height: 20px; border-radius: 5px; border: 1px solid var(--line);
+  background: var(--panel); color: var(--muted); cursor: pointer; font-family: var(--font-mono);
+  font-size: 12px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
+.cfgcmt:hover { background: var(--hover); color: var(--fg); }
+.cfgcmt.on { background: var(--warning-text); border-color: var(--warning-text); color: var(--panel); }
+/* a commented-out parameter: gray background (no strikethrough) */
+.cfgprow.off { background: var(--surface-3); }
+.cfgprow.off .cfgpname { color: var(--muted); }
+/* show/hide commented-out toggle */
+.cfgcmt-toggle { display: inline-flex; align-items: center; gap: 6px; margin: 4px 10px 6px; padding: 4px 10px;
+  border-radius: 7px; border: 1px solid var(--line); background: var(--panel); color: var(--muted);
+  font-size: 11.5px; cursor: pointer; }
+.cfgcmt-toggle:hover { background: var(--hover); color: var(--fg); }
+.cfgcmt-toggle.on { color: var(--fg); border-color: var(--border-strong); }
+/* name gets a bounded share; value fills the rest → grows PROPORTIONALLY with
+   the panel width (no sudden jump at a threshold) */
+.cfgpname { flex: 0 1 40%; max-width: 200px; min-width: 0; font-size: 11px; color: var(--fg);
+  font-family: var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cfgpgroup { color: var(--muted); }
+.cfgpval { flex: 1 1 0; min-width: 90px; padding: 3px 6px; border-radius: 6px; border: 1px solid var(--input-border);
+  background: var(--input-bg); color: var(--fg); font-family: var(--font-mono); font-size: 11px; }
+.cfgpval:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+/* configure inspector: the clicked card's info / actions / connections */
+.cfgins { padding: 0 0 8px; }
+.cfginforow { display: flex; gap: 8px; padding: 3px 10px 3px 14px; font-size: 12px; }
+.cfginfok { flex: none; width: 76px; color: var(--muted); }
+.cfginfov { flex: 1; min-width: 0; color: var(--fg); overflow-wrap: anywhere; }
+/* reference: same font/size as the info rows above */
+.cfginforef { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px 3px 14px; font-size: 12px; }
+/* task order list (Tasks-master inspector) */
+.cfgorderrow { display: flex; align-items: center; gap: 6px; padding: 2px 8px 2px 14px; font-size: 12px; }
+.cfgordernum { flex: none; width: 16px; text-align: right; color: var(--muted); font-family: var(--font-mono); font-size: 11px; }
+.cfgordername { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
+.cfgorderbtn { flex: none; border: 1px solid var(--line); background: var(--panel); color: var(--muted); cursor: pointer;
+  border-radius: 5px; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; }
+.cfgorderbtn:hover:not(:disabled) { background: var(--hover); color: var(--fg); }
+.cfgorderbtn:disabled { opacity: 0.35; cursor: default; }
+.cfgorderbtn.danger { color: var(--danger-text); }
+.cfginsbtns { display: flex; flex-direction: column; gap: 4px; padding: 6px 10px 0; }
+.cfginsbtn { display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px; border-radius: 7px;
+  border: 1px solid var(--line); background: color-mix(in srgb, var(--panel) 70%, transparent); color: var(--fg);
+  font-size: 12.5px; cursor: pointer; text-align: left; }
+.cfginsbtn:hover { background: var(--hover); border-color: var(--border-strong); }
+.cfginsbtn.danger { color: var(--danger-text); border-color: color-mix(in srgb, var(--danger-text) 40%, var(--line)); }
+.cfginsbtn.danger:hover { background: color-mix(in srgb, var(--danger-text) 12%, transparent); }
+.cfgconn { display: flex; align-items: center; gap: 8px; padding: 3px 10px 3px 14px; font-size: 12px; }
+.cfgconnport { flex: none; width: 76px; color: var(--text-link); font-family: var(--font-mono); font-size: 11px; }
+.cfgconnarr { flex: none; color: var(--muted); }
+.cfgconnnode { flex: 1; min-width: 0; color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* handles: flat little protruding SQUARES (React Flow example style) — every
+   handle (card edges AND task/branch ports) shares one size + offset */
+/* one uniform handle: a small flat square straddling its edge (React Flow's
+   default centering). Card-edge and port-row handles now look identical. */
+.cfgnode .react-flow__handle { width: 10px; height: 5px; border-radius: 2px;
+  background: color-mix(in srgb, var(--kindc) 75%, var(--line)); border: none; }
+.cfgnode .react-flow__handle-left,
+.cfgnode .react-flow__handle-right { width: 5px; height: 10px; }
+.cfgnode.empty { border-style: dashed; opacity: 0.85; }
+.cfgaddtask { align-self: flex-start; margin-top: 2px; }
+.cfgsave { padding: 3px 12px; font-size: 12px; }
+.cfgmain .react-flow__controls { border: 1px solid var(--line); border-radius: 8px; overflow: hidden;
+  box-shadow: var(--shadow); }
+.cfgmain .react-flow__controls-button { background: var(--panel); border-bottom: 1px solid var(--line); color: var(--fg); }
+.cfgmain .react-flow__controls-button:hover { background: var(--hover); }
+.cfgmain .react-flow__minimap { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+
+/* folder summary (single-clicked dir) — centered card in the preview area */
+.fvfolder { margin: auto; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  color: var(--text-link); }
+.fvfolder .fvname { font-size: 15px; }
+.fvfolder .fvpath, .fvfolder .fvmeta { color: var(--muted); }
+.fvplaceholder { display: grid; place-items: center; color: var(--muted); font-size: 13px; }
+
+/* admin panel (FilesAdmin.jsx, rendered inside .filesmain) */
+.admintab { padding: 6px 4px; overflow-y: auto; box-sizing: border-box; max-width: 880px; }
+.anhead { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.antitle { font-size: 15px; font-weight: 600; color: var(--fg); }
+.anmsg { flex: 1; font-size: 12px; color: var(--text-link); }
+.admsect { margin-top: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.slabel { font-size: 10.5px; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+/* server disk capacity display */
+.stodisk { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.stobar { height: 12px; border-radius: 6px; background: var(--surface-3); overflow: hidden; }
+.stobarfill { display: block; height: 100%; background: var(--btn-primary-bg); border-radius: 6px; transition: width .3s; }
+.stobarfill.hot { background: var(--danger-text); }
+.stostats { display: flex; flex-wrap: wrap; align-items: baseline; gap: 16px; font-size: 13px; color: var(--fg); }
+.stostats b { font-size: 15px; }
+.admgrid { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px; margin-top: 8px; }
+.admgrid label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.admgrid input { width: 130px; height: 30px; background: var(--input-bg); color: var(--fg);
+  border: 1px solid var(--input-border); border-radius: 7px; padding: 0 8px; box-sizing: border-box; }
+.usertable { display: flex; flex-direction: column; gap: 3px; margin-top: 8px; }
+.urow { display: grid; grid-template-columns: 1.4fr 1.4fr 0.9fr 1.6fr; align-items: center; gap: 8px; }
+.urow.uhead { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); padding: 0 2px; }
+.urow input { height: 28px; background: var(--input-bg); color: var(--fg); border: 1px solid var(--input-border);
+  border-radius: 6px; padding: 0 7px; box-sizing: border-box; }
+.ucell { font-size: 12.5px; color: var(--fg); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ucell.wide { font-weight: 600; }
+.ucell.over { color: var(--danger-text); font-weight: 600; }
+.ucell.acts { display: flex; gap: 5px; }
+.ucell.acts .sbtn { padding: 4px 9px; font-size: 11.5px; }
