@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { RailNav, Icon, useLang, useBookmarks } from 'lilak-ui'
 import { ReactFlow, Background, BackgroundVariant, Controls, Handle, Position, useNodesState } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import { get, post, put } from '../api'
+import { get, post, put, downloadBlob } from '../api'
 
 /* ──────────────────────────────────────────────────────────────────────────
  * Home 탭 — configure flow.
@@ -25,16 +25,16 @@ const filesList = (p = '') => get('/api/files' + (p ? `?path=${encodeURIComponen
 const filesRead = (p) => get('/api/files/read?path=' + encodeURIComponent(p))
 
 const KIND = {
-  run: { c: 'var(--btn-primary-bg)', label: 'run' },
-  master: { c: 'var(--btn-primary-bg)', label: 'system' },
-  parameter_container: { c: 'var(--info-text)', label: 'parameters' },
-  input_file: { c: 'var(--success-text)', label: 'input' },
-  output_file: { c: 'var(--warning-text)', label: 'output' },
-  branch_input: { c: 'var(--success-text)', label: 'input' },
-  branch_output: { c: 'var(--warning-text)', label: 'output' },
+  run: { c: 'var(--dock-btn-primary-bg)', label: 'run' },
+  master: { c: 'var(--dock-btn-primary-bg)', label: 'system' },
+  parameter_container: { c: 'var(--dock-info-text)', label: 'parameters' },
+  input_file: { c: 'var(--dock-success-text)', label: 'input' },
+  output_file: { c: 'var(--dock-warning-text)', label: 'output' },
+  branch_input: { c: 'var(--dock-success-text)', label: 'input' },
+  branch_output: { c: 'var(--dock-warning-text)', label: 'output' },
   branch_keep: { c: '#8b5cf6', label: 'keep' },
   detector: { c: '#0d9488', label: 'detector' },   // teal — distinct from tasks
-  class: { c: 'var(--danger-text)', label: 'class' },
+  class: { c: 'var(--dock-danger-text)', label: 'class' },
 }
 const kindOf = (n) => {
   if (n.kind === 'class' && n.class_kind === 'detector') return 'detector'
@@ -67,7 +67,7 @@ const ROLE_H = {
  */
 function LilakNode({ data }) {
   const role = data._role
-  const k = KIND[kindOf(data)] || { c: 'var(--text-muted)', label: data.kind }
+  const k = KIND[kindOf(data)] || { c: 'var(--dock-text-muted)', label: data.kind }
   const headTag = data.class_kind || (role === 'master' ? 'system' : k.label)
   // run + the four heads wired to run share ONE colour (dark gray) and follow the
   // exact same card convention as every other card: dark-gray border + nodes and
@@ -178,7 +178,7 @@ const favParse = (id) => {
   const m = /^files:([df]):(.+)$/.exec(id)
   return m ? { is_dir: m[1] === 'd', path: m[2], name: m[2].split('/').pop() } : null
 }
-const ROOT_ICON = { home: 'home', shared: 'users', users: 'key', favorites: 'star' }
+const ROOT_ICON = { home: 'home', shared: 'users', users: 'key', favorites: 'star', system: 'link' }
 function FileTree({ onPick, current }) {
   const { t } = useLang()
   const bm = useBookmarks()
@@ -205,7 +205,7 @@ function FileTree({ onPick, current }) {
     }
   }
   if (dir) walk([...dir.entries, { name: FAV, path: FAV, is_dir: true, root: true }], 0)
-  const rootLabel = (n) => ({ home: t('files_home'), shared: t('files_shared'), users: t('files_users'), favorites: t('files_favorites') }[n] || n)
+  const rootLabel = (n) => ({ home: t('files_home'), shared: t('files_shared'), users: t('files_users'), favorites: t('files_favorites'), system: t('files_system') }[n] || n)
 
   // ── new-file creation (target = last-clicked folder, default the home root) ──
   const [target, setTarget] = useState('home')
@@ -286,6 +286,8 @@ export default function HomeTab() {
   const [taskOrder, setTaskOrder] = useState(null)  // desired task order override (structural)
   const [content, setContent] = useState('')     // latest macro text (updated after each save)
   const [saving, setSaving] = useState(false)
+  const [run, setRun] = useState(null)           // {id,state,rc,lines,outputs,next} — active run
+  const [runList, setRunList] = useState([])     // recent runs (this user)
 
   const resetEdits = () => { setValues({}); setCommented({}); setPersist({}); setAddedTasks([]); setRemovedTasks([]); setTaskOrder(null) }
   const loadPath = (path, name) => {
@@ -653,17 +655,44 @@ export default function HomeTab() {
     return () => clearTimeout(id)
   }, [editSig]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // ── run: execute the loaded macro (root -l run_lilak.C) and stream logs ──
+  const runRef = useRef(null)
+  useEffect(() => { runRef.current = run }, [run])
+  const refreshRunList = () => get('/api/run/list').then((d) => setRunList(d.jobs || [])).catch(() => {})
+  const startRun = () => {
+    if (!current) return
+    post('/api/run/start', { path: current })
+      .then((j) => { setRun({ ...j, lines: [], next: 0 }) })
+      .catch((e) => setErr(String(e.message || e)))
+  }
+  const stopRun = () => { if (run?.id) post('/api/run/stop', { id: run.id }).catch(() => {}) }
+  const openRun = (jid) => get(`/api/run/status?id=${jid}&since=0`).then((d) => setRun({ ...d })).catch(() => {})
+  const RUN_DONE = (s) => s === 'done' || s === 'failed' || s === 'stopped'
+  useEffect(() => {
+    if (!run?.id || RUN_DONE(run.state)) { if (run?.id) refreshRunList(); return }
+    const iv = setInterval(() => {
+      const cur = runRef.current; if (!cur) return
+      get(`/api/run/status?id=${cur.id}&since=${cur.next || 0}`)
+        .then((d) => setRun((r) => (r && r.id === d.id) ? { ...d, lines: [...(r.lines || []), ...(d.lines || [])] } : r))
+        .catch(() => {})
+    }, 1000)
+    return () => clearInterval(iv)
+  }, [run?.id, run?.state]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (menu === 'run') refreshRunList() }, [menu]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const toggleMenu = (id) => setMenu((m) => (m === id ? null : id))
   const railItems = [
     { id: 'file', label: t('home_rail_file'), icon: 'folder', on: menu === 'file', onClick: () => toggleMenu('file') },
     { id: 'configure', label: t('home_rail_configure'), icon: 'tree', on: menu === 'configure', onClick: () => toggleMenu('configure') },
     { id: 'parameter', label: t('home_rail_parameter'), icon: 'sliders', on: menu === 'parameter', onClick: () => toggleMenu('parameter') },
     { id: 'tasks', label: t('home_rail_tasks'), icon: 'cpu', on: menu === 'tasks', onClick: () => toggleMenu('tasks') },
+    { id: 'run', label: t('home_rail_run'), icon: 'play', on: menu === 'run', onClick: () => toggleMenu('run') },
   ]
   const widen = () => setPanelW((w) => Math.min(w + 160, 900))
   const narrow = () => setPanelW((w) => Math.max(w - 160, 300))
 
-  const menuTitle = menu === 'file' ? 'file' : menu === 'configure' ? 'configure' : menu === 'tasks' ? 'tasks' : 'par.'
+  const menuTitle = menu === 'file' ? 'file' : menu === 'configure' ? 'configure'
+    : menu === 'tasks' ? 'tasks' : menu === 'run' ? 'run' : 'par.'
 
   // ── configure inspector: the clicked card's info, actions and connections ──
   const selNode = useMemo(() => nodes.find((n) => n.id === selected)?.data || null, [nodes, selected])
@@ -742,7 +771,7 @@ export default function HomeTab() {
             defaultEdgeOptions={EDGE_OPTS} fitView fitViewOptions={{ padding: 0.15, maxZoom: 1.05 }}
             translateExtent={extent || undefined} nodeExtent={extent || undefined} minZoom={0.25}
             proOptions={{ hideAttribution: true }} nodesConnectable={false} nodesDraggable={true}>
-            <Background variant={BackgroundVariant.Dots} gap={22} size={1.4} color="var(--border-strong)" />
+            <Background variant={BackgroundVariant.Dots} gap={22} size={1.4} color="var(--dock-border-strong)" />
             <Controls showInteractive={false} position="bottom-right" />
           </ReactFlow>
         ) : (
@@ -949,6 +978,59 @@ export default function HomeTab() {
                   ))}
                 </>)
               })()}
+            </div>
+          )}
+
+          {menu === 'run' && (
+            <div className="fileslist">
+              <div className="runhead">
+                <button className="runbig" disabled={!current || (run && !RUN_DONE(run.state))}
+                  onClick={startRun}>
+                  <Icon name="play" size={18} weight="fill" />
+                  <span>{t('cfg_run')}{current ? <span className="runbigsub">{current.split('/').pop()}</span> : ''}</span>
+                </button>
+                {run && !RUN_DONE(run.state) && (
+                  <button className="cfginsbtn danger runstop" onClick={stopRun}><Icon name="close" size={14} /> {t('cfg_run_stop')}</button>
+                )}
+              </div>
+              {!current && <div className="dnote">{t('cfg_run_nofile')}</div>}
+
+              {run && (<>
+                <div className={`runstate s-${run.state}`}>
+                  <span className="runstatedot" />{t('cfg_run_state_' + run.state) || run.state}
+                  {run.rc != null && run.state !== 'done' ? ` (rc=${run.rc})` : ''}
+                </div>
+                <div className="runlogbar">
+                  <span className="cfgpghead" style={{ border: 0, padding: 0 }}>log</span>
+                  <button className="fpicon" title={t('cfg_run_copy')}
+                    onClick={() => { navigator.clipboard?.writeText((run.lines || []).join('\n')); setNote(t('cfg_run_copied')); setTimeout(() => setNote(''), 1500) }}>
+                    <Icon name="copy" size={14} /> {t('cfg_run_copy')}
+                  </button>
+                </div>
+                <pre className="runlog">{(run.lines || []).join('\n') || '…'}</pre>
+                {(run.outputs || []).length > 0 && (<>
+                  <div className="cfgpghead">{t('cfg_run_outputs')}</div>
+                  {run.outputs.map((o) => (
+                    <button key={o.path} className="filerow file" title={o.path}
+                      onClick={() => downloadBlob('/api/files/download?path=' + encodeURIComponent(o.path), o.name)}>
+                      <span className="fchev spacer" />
+                      <span className="fileicon"><Icon name="download" size={15} /></span>
+                      <span className="filename">{o.name}<span className="fowner"> · {(o.size / 1024).toFixed(0)} KB</span></span>
+                    </button>
+                  ))}
+                </>)}
+              </>)}
+
+              {runList.length > 0 && (<>
+                <div className="cfgpghead">{t('cfg_run_recent')}</div>
+                {runList.map((j) => (
+                  <button key={j.id} className={`filerow file ${run?.id === j.id ? 'on' : ''}`} title={j.path}
+                    onClick={() => openRun(j.id)}>
+                    <span className={`runstatedot s-${j.state}`} />
+                    <span className="filename">{j.name}<span className="fowner"> · {t('cfg_run_state_' + j.state) || j.state}</span></span>
+                  </button>
+                ))}
+              </>)}
             </div>
           )}
         </div>

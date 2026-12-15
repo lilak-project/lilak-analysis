@@ -172,6 +172,38 @@ def build_files_router(*, identity: Callable, data_root=None, service=None,
         with _lock:
             return _load_raw().get("users", {}) or {}
 
+    # ── system mounts: manager-configured host dirs exposed read-only as a
+    #    `system/<name>` root (e.g. a shared data collection outside the portal). ──
+    def system_mounts() -> list:
+        with _lock:
+            raw = _load_raw()
+        out = []
+        for m in (raw.get("system_mounts") or []):
+            if m.get("name") and m.get("path"):
+                out.append({"name": m["name"], "path": m["path"], "ro": bool(m.get("ro", True))})
+        return out
+
+    def _mount(name: str) -> Optional[dict]:
+        for m in system_mounts():
+            if m["name"] == name:
+                return m
+        return None
+
+    def set_system_mounts(mounts) -> list:
+        clean, seen = [], set()
+        for m in (mounts or []):
+            name = re.sub(r"[^a-zA-Z0-9._-]", "_", str(m.get("name", "")).strip())[:48]
+            path = str(m.get("path", "")).strip()
+            if not name or not path or name in seen:
+                continue
+            seen.add(name)
+            clean.append({"name": name, "path": path, "ro": bool(m.get("ro", True))})
+        with _lock:
+            raw = _load_raw()
+            raw["system_mounts"] = clean
+            _write_raw(raw)
+        return clean
+
     # ── identity glue ──────────────────────────────────────────────────────────
     def require_user(u: dict = Depends(identity)) -> dict:
         if not u.get("authenticated") or not u.get("email"):
@@ -243,10 +275,21 @@ def build_files_router(*, identity: Callable, data_root=None, service=None,
             rest = rest[1:]
         elif root == "shared":
             base, quota_key = SHARED_ROOT, None
+        elif root == "system":
+            if not rest:
+                raise HTTPException(status_code=400, detail="마운트를 지정하세요.")
+            m = _mount(rest[0])
+            if not m:
+                raise HTTPException(status_code=404, detail="시스템 공유를 찾을 수 없습니다.")
+            base, quota_key = Path(m["path"]).expanduser(), None
+            rest = rest[1:]
+            if write and m.get("ro", True):
+                raise HTTPException(status_code=403, detail="읽기 전용 시스템 공유입니다.")
         else:
             raise HTTPException(status_code=404, detail="알 수 없는 경로입니다.")
 
-        base.mkdir(parents=True, exist_ok=True)
+        if root != "system":
+            base.mkdir(parents=True, exist_ok=True)   # external mounts are not created
         rbase = base.resolve()
         p = (rbase / "/".join(rest)).resolve() if rest else rbase
         if p != rbase and rbase not in p.parents:
@@ -271,11 +314,13 @@ def build_files_router(*, identity: Callable, data_root=None, service=None,
         """(usage, quota) of the tree whose budget gates writes at ctx."""
         if ctx.root == "shared":
             return dir_size(SHARED_ROOT), shared_quota()
+        if ctx.root == "system":
+            return 0, 1 << 62   # external mount — no portal quota
         return dir_size(USERS_ROOT / ctx.quota_key), user_quota(ctx.quota_key)
 
     def gate_quota(ctx: Ctx, incoming: int = 0, user: Optional[dict] = None) -> None:
-        if user and user.get("is_manager"):
-            return   # managers are unlimited
+        if (user and user.get("is_manager")) or ctx.root == "system":
+            return   # managers are unlimited; system mounts have no portal quota
         usage, quota = usage_of(ctx)
         if usage + incoming > quota:
             raise HTTPException(status_code=413, detail="용량 한도를 초과합니다. 파일을 정리하거나 관리자에게 문의하세요.")
@@ -317,7 +362,20 @@ def build_files_router(*, identity: Callable, data_root=None, service=None,
             if user["is_manager"]:
                 entries.append({"name": "users", "path": "users", "is_dir": True,
                                 "root": True, "size": dir_size(USERS_ROOT), "mtime": 0})
+            if system_mounts():
+                entries.append({"name": "system", "path": "system", "is_dir": True,
+                                "root": True, "size": 0, "mtime": 0})
             return {"path": "", "entries": entries, "usage": usage, "quota": quota,
+                    "writable": False}
+        if vpath == "system":  # the configured host mounts, each as a read-only folder
+            entries = []
+            for m in system_mounts():
+                p = Path(m["path"]).expanduser()
+                exists = p.is_dir()
+                entries.append({"name": m["name"], "path": f"system/{m['name']}", "is_dir": True,
+                                "size": 0, "mtime": (p.stat().st_mtime if exists else 0),
+                                "ro": m.get("ro", True), "missing": not exists})
+            return {"path": "system", "entries": entries, "usage": usage, "quota": quota,
                     "writable": False}
         if vpath == "users":  # manager: every user's workspace as a folder
             if not user["is_manager"]:
@@ -343,6 +401,10 @@ def build_files_router(*, identity: Callable, data_root=None, service=None,
         # is the CURRENT dir writable for this user?
         writable = True
         meta = {}
+        if ctx.root == "system":
+            segs = vpath.split("/")
+            m = _mount(segs[1]) if len(segs) > 1 else None
+            writable = bool(m and not m.get("ro", True))   # RW only if the mount allows it
         if ctx.root == "shared":
             top = shared_top(d)
             if top is None:
@@ -612,10 +674,28 @@ def build_files_router(*, identity: Callable, data_root=None, service=None,
             disk = {"total": du.total, "used": du.used, "free": du.free}
         except OSError:
             disk = None
+        # system mounts, annotated with existence so the UI can flag bad paths
+        mounts = []
+        for m in system_mounts():
+            p = Path(m["path"]).expanduser()
+            mounts.append({**m, "exists": p.is_dir()})
         return {"settings": _globals(),
                 "shared": {"bytes": dir_size(SHARED_ROOT), "quota_bytes": shared_quota()},
-                "users": users,
+                "users": users, "mounts": mounts,
                 "disk": disk, "service_bytes": dir_size(DATA_ROOT)}
+
+    class MountItem(BaseModel):
+        name: str
+        path: str
+        ro: bool = True
+
+    class AdminMounts(BaseModel):
+        mounts: list[MountItem] = []
+
+    @router.put("/admin/mounts")
+    def admin_mounts(body: AdminMounts, _: dict = Depends(require_manager)) -> dict:
+        saved = set_system_mounts([m.dict() for m in body.mounts])
+        return {"mounts": saved}
 
     class AdminSettings(BaseModel):
         user_quota_bytes: Optional[int] = None

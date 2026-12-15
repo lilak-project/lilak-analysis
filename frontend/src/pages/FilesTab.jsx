@@ -129,8 +129,8 @@ export default function FilesTab({ active = true }) {
   const newest = (dir ? dir.entries : []).reduce(
     (m, e) => (!e.is_dir && (!m || (e.mtime || 0) > (m.mtime || 0)) ? e : m), null)
 
-  const ROOT_LABEL = { home: t('files_home'), shared: t('files_shared'), users: t('files_users'), favorites: t('files_favorites') }
-  const ROOT_ICON = { home: 'home', shared: 'users', users: 'key', favorites: 'star' }
+  const ROOT_LABEL = { home: t('files_home'), shared: t('files_shared'), users: t('files_users'), favorites: t('files_favorites'), system: t('files_system') }
+  const ROOT_ICON = { home: 'home', shared: 'users', users: 'key', favorites: 'star', system: 'link' }
 
   // ── selection ─────────────────────────────────────────────────────────────
   const rowClick = (entry, i, ev) => {

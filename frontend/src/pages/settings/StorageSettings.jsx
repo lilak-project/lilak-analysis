@@ -20,6 +20,8 @@ export default function StorageSettings() {
   const [rows, setRows] = useState({})     // per-user quota buffers (MB)
   const [confirm, setConfirm] = useState('') // user_key armed for purge
   const [msg, setMsg] = useState('')
+  const [mounts, setMounts] = useState([])   // system mounts editable buffer
+  const [newMount, setNewMount] = useState({ name: '', path: '', ro: true })
 
   const flash = (m) => { setMsg(m); setTimeout(() => setMsg(''), 2500) }
   const load = () => get('/api/files/admin').then((d) => {
@@ -32,8 +34,22 @@ export default function StorageSettings() {
     for (const u of (d.users || []))
       buf[u.user_key] = u.override.user_quota_bytes ? Math.round(u.override.user_quota_bytes / MB) : ''
     setRows(buf)
+    setMounts(d.mounts || [])
   }).catch((e) => setMsg(String(e.message || e)))
   useEffect(() => { load() }, [])
+
+  async function saveMounts(next) {
+    try {
+      const d = await put('/api/files/admin/mounts', { mounts: next.map((m) => ({ name: m.name, path: m.path, ro: m.ro })) })
+      flash(t('fadm_saved')); setMounts(d.mounts || []); load()
+    } catch (e) { flash(e.message || String(e)) }
+  }
+  const addMount = () => {
+    if (!newMount.name.trim() || !newMount.path.trim()) return
+    saveMounts([...mounts, newMount]); setNewMount({ name: '', path: '', ro: true })
+  }
+  const removeMount = (name) => saveMounts(mounts.filter((m) => m.name !== name))
+  const toggleRo = (name) => saveMounts(mounts.map((m) => m.name === name ? { ...m, ro: !m.ro } : m))
 
   async function saveGlobal() {
     try {
@@ -100,6 +116,47 @@ export default function StorageSettings() {
           <span className="dnote">{t('fadm_shared_now')}: {fmt(data.shared.bytes)} / {fmt(data.shared.quota_bytes)}</span>
         </div>
         <div className="dnote" style={{ marginTop: 6 }}>{t('sto_manager_note')}</div>
+      </div>
+
+      {/* system mounts — host dirs exposed read-only as a `system/<name>` root */}
+      <div className="admsect">
+        <div className="slabel">{t('sto_mounts')}</div>
+        <div className="usertable" style={{ marginTop: 8 }}>
+          <div className="urow uhead">
+            <span className="ucell">{t('sto_mount_name')}</span>
+            <span className="ucell wide">{t('sto_mount_path')}</span>
+            <span className="ucell">{t('sto_mount_ro')}</span>
+            <span className="ucell acts"></span>
+          </div>
+          {mounts.length === 0 && <div className="dnote">{t('sto_mount_none')}</div>}
+          {mounts.map((m) => (
+            <div className="urow" key={m.name}>
+              <span className="ucell">{m.name}</span>
+              <span className={`ucell wide ${m.exists ? '' : 'over'}`} title={m.path}>
+                {m.path}{m.exists ? '' : ' — ' + t('sto_mount_missing')}</span>
+              <span className="ucell">
+                <button className={`sbtn ${m.ro ? '' : 'go'}`} title={t('sto_mount_ro')}
+                  onClick={() => toggleRo(m.name)}>{m.ro ? 'RO' : 'RW'}</button>
+              </span>
+              <span className="ucell acts">
+                <button className="sbtn stop" onClick={() => removeMount(m.name)}>{t('files_delete')}</button>
+              </span>
+            </div>
+          ))}
+          <div className="urow">
+            <input className="ucell" placeholder={t('sto_mount_name')} value={newMount.name}
+              onChange={(e) => setNewMount((s) => ({ ...s, name: e.target.value }))} />
+            <input className="ucell wide" placeholder="/Users/jungwoo/data" value={newMount.path}
+              onChange={(e) => setNewMount((s) => ({ ...s, path: e.target.value }))}
+              onKeyDown={(e) => { if (e.key === 'Enter') addMount() }} />
+            <label className="ucell" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <input type="checkbox" checked={newMount.ro}
+                onChange={(e) => setNewMount((s) => ({ ...s, ro: e.target.checked }))} /> {t('sto_mount_ro')}
+            </label>
+            <span className="ucell acts"><button className="sbtn go" onClick={addMount}>{t('sto_mount_add')}</button></span>
+          </div>
+        </div>
+        <div className="dnote" style={{ marginTop: 8 }}>{t('sto_mount_note')}</div>
       </div>
 
       <div className="admsect">

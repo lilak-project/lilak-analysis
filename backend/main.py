@@ -14,6 +14,7 @@ from layout import build_layout_router
 from parameter import build_parameter_router
 from files import build_files_router
 from configure import build_configure_router
+from run import build_run_router
 
 app = FastAPI(title="analysis")
 
@@ -53,6 +54,10 @@ app.include_router(build_files_router(identity=identity, list_accounts=list_acco
 # Home 탭 configure — serves the `lilak configure` flow graph (reuses LILAK's own
 # build_graph_model from $LILAK_PATH/macros; the React Flow UI lives in HomeTab.jsx).
 app.include_router(build_configure_router(lilak_path=_LILAK_PATH, identity=identity))
+
+# Home 탭 run — execute a LILAK macro (root -l run_lilak.C) and stream logs; output
+# .root lands in the user's workspace (see run.py). RUNNER=local|sci.
+app.include_router(build_run_router(lilak_path=_LILAK_PATH, identity=identity))
 
 
 @app.get("/api/health")
