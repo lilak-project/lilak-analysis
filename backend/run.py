@@ -18,6 +18,7 @@ polls). RUNNER selects the backend:
   sci    → delegate to a sci-runner (SCI_RUNNER_URL) — structured but not wired yet.
 """
 import os
+import re
 import shlex
 import signal
 import subprocess
@@ -36,6 +37,23 @@ RUNNER = os.environ.get("ANALYSIS_RUNNER") or ("sci" if os.environ.get("SCI_RUNN
 JOB_TIMEOUT_SEC = int(os.environ.get("ANALYSIS_JOB_TIMEOUT_SEC", "1800"))  # 30 min wall clock
 MAX_LOG_LINES = 5000
 KEEP_JOBS = 30   # most-recent jobs kept per user
+# Who may start a run: a run is ROOT/C++ on this machine as the service's account, so managers only
+# until the user decides otherwise (2026-12-16). False lets every signed-in account run its own macros.
+MANAGERS_ONLY = True
+# A path becomes a C++ string literal (run_lilak.C("…")): a quote, a backslash or a control character
+# would end it and let the rest of the name run as C++; ROOT also expands `$` in file names (some
+# versions through a shell). A macro or folder whose path holds any of these is not run.
+UNSAFE_PATH = re.compile(r'["\\$`\x00-\x1f\x7f]')
+# Read by ROOT from the folder it starts in: -n skips logon/logoff, but a local .rootrc is read anyway
+# (plugin handlers, macro paths), so a run folder holding any of these is not run.
+ROOT_STARTUP = (".rootrc", "rootlogon.C", "rootlogoff.C", "rootalias.C")
+# The portal's settings and anything named like a secret never reach a run (as lilak_flow's run_env).
+SECRET_RX = re.compile(r"^PORTAL_|KEY|SECRET|TOKEN|PASSWORD|PASSWD|CREDENTIAL", re.IGNORECASE)
+
+
+def run_env(env=None) -> dict:
+    """This process's environment without the secrets (SECRET_RX)."""
+    return {k: v for k, v in (os.environ if env is None else env).items() if not SECRET_RX.search(k)}
 
 
 def build_run_router(*, lilak_path, identity: Callable, data_root=None, service=None) -> APIRouter:
@@ -87,7 +105,7 @@ def build_run_router(*, lilak_path, identity: Callable, data_root=None, service=
         if root == "users":
             if not user["manager"]:
                 raise HTTPException(status_code=403, detail="관리자만 접근할 수 있습니다.")
-            if not first:
+            if not first or first in (".", "..") or "\\" in first:
                 raise HTTPException(status_code=400, detail="사용자를 지정하세요.")
             return USERS_ROOT / first, f"users/{first}", USERS_ROOT / first
         raise HTTPException(status_code=404, detail="알 수 없는 경로입니다.")
@@ -187,11 +205,13 @@ def build_run_router(*, lilak_path, identity: Callable, data_root=None, service=
         _ensure_output_dirs(macro_abs, str(macro_abs.parent))
         rel_macro = macro_abs.relative_to(ws_root).as_posix()   # e.g. macros/run_npflat_reco.mac
         rel_dir = str(Path(rel_macro).parent)                   # e.g. macros
-        cd_target = '"$LKANA_WORKSPACE"' if rel_dir in ("", ".") else f'"$LKANA_WORKSPACE/{rel_dir}"'
-        # the run REALLY uses env vars — $LKANA_WORKSPACE (the user's workspace root),
-        # $LILAK_PATH (set by lilak.sh) — so the log shows the same, not raw paths.
+        # The user's names (folder, macro) never enter the shell text: they ride in the environment
+        # ($LKANA_RUNDIR, $LKANA_MACRO) and are only expanded inside double quotes, so a `$(…)`,
+        # `;` or backtick in a name stays a name. ($LKANA_WORKSPACE too; $LILAK_PATH is set by lilak.sh.)
+        child_env = {**run_env(), "LKANA_WORKSPACE": str(ws_root), "LKANA_RUNDIR": str(macro_abs.parent),
+                     "LKANA_MACRO": str(macro_abs)}
         env = _nptool_env()
-        pre = [f'export LKANA_WORKSPACE={shlex.quote(str(ws_root))}']
+        pre = []
         if env.get("nptool_sh"):
             pre.append(f'source {shlex.quote(env["nptool_sh"])} >/dev/null 2>&1')
         if env.get("nplib_dir"):
@@ -200,14 +220,16 @@ def build_run_router(*, lilak_path, identity: Callable, data_root=None, service=
             pre.append(f'export DYLD_LIBRARY_PATH={shlex.quote(env["lib_dir"])}:$DYLD_LIBRARY_PATH')
             pre.append(f'export LD_LIBRARY_PATH={shlex.quote(env["lib_dir"])}:$LD_LIBRARY_PATH')
         pre.append(f'source {shlex.quote(str(LILAK_PATH))}/lilak.sh >/dev/null 2>&1')
-        # double-quoted so $LKANA_WORKSPACE / $LILAK_PATH expand while the C++ "…" stays literal
-        exec_line = f'exec root -l -b -q "$LILAK_PATH/macros/run_lilak.C(\\"$LKANA_WORKSPACE/{rel_macro}\\")"'
-        inner = '; '.join(pre) + f'; cd {cd_target}; ' + exec_line
+        # -n: no logon from the run folder or ~/.rootrc; LILAK's own rootlogon.C (what ~/.rootrc's
+        # Rint.Logon names) is run by its path instead, to load the libraries.
+        exec_line = ('exec root -l -b -q -n "$LILAK_PATH/macros/rootlogon.C" '
+                     '"$LILAK_PATH/macros/run_lilak.C(\\"$LKANA_MACRO\\")"')
+        inner = '; '.join(pre) + '; cd "$LKANA_RUNDIR" || exit 1; ' + exec_line
         _log(jid, f'$ cd $LKANA_WORKSPACE/{rel_dir}; root -l -b -q run_lilak.C("$LKANA_WORKSPACE/{rel_macro}")')
         try:
             proc = subprocess.Popen(["/bin/zsh", "-lc", inner], stdout=subprocess.PIPE,
                                     stderr=subprocess.STDOUT, text=True, bufsize=1,
-                                    start_new_session=True)
+                                    start_new_session=True, env=child_env)
         except Exception as e:  # noqa: BLE001
             _log(jid, f"실행 시작 실패: {e}")
             _set(jid, state="failed", ended=time.time())
@@ -253,6 +275,10 @@ def build_run_router(*, lilak_path, identity: Callable, data_root=None, service=
 
     def _spawn(user: dict, vpath: str) -> dict:
         macro_abs, ws_root, vprefix = resolve_macro(user, vpath)
+        if UNSAFE_PATH.search(str(macro_abs)):
+            raise HTTPException(status_code=400, detail="이름에 따옴표·역슬래시·$·`·제어 문자가 있는 매크로나 폴더는 실행하지 않습니다.")
+        if any((macro_abs.parent / n).exists() for n in ROOT_STARTUP):
+            raise HTTPException(status_code=400, detail=f"실행 폴더에 ROOT 시작 파일({', '.join(ROOT_STARTUP)})이 있으면 실행하지 않습니다.")
         jid = uuid.uuid4().hex[:12]
         job = {"id": jid, "user_key": user["key"], "path": vpath, "name": macro_abs.name,
                "state": "starting", "rc": None, "started": time.time(), "ended": None,
@@ -286,7 +312,10 @@ def build_run_router(*, lilak_path, identity: Callable, data_root=None, service=
     def start(body: StartBody, u: dict = Depends(identity)) -> dict:
         if not (body.path or "").strip():
             raise HTTPException(status_code=400, detail="실행할 매크로를 선택하세요.")
-        return _spawn(_user(u), body.path)
+        user = _user(u)
+        if MANAGERS_ONLY and not user["manager"]:
+            raise HTTPException(status_code=403, detail="지금은 매니저만 실행할 수 있습니다.")
+        return _spawn(user, body.path)
 
     @router.get("/status")
     def status(id: str, since: int = 0, u: dict = Depends(identity)) -> dict:

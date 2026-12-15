@@ -45,6 +45,7 @@ from typing import Callable, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
 from fastapi.responses import FileResponse, StreamingResponse
+from lilak_portal_auth import require_reach
 from pydantic import BaseModel
 
 # ── text preview (nptoy browse.py) ────────────────────────────────────────────
@@ -694,6 +695,10 @@ def build_files_router(*, identity: Callable, data_root=None, service=None,
 
     @router.put("/admin/mounts")
     def admin_mounts(body: AdminMounts, _: dict = Depends(require_manager)) -> dict:
+        # A mount shows a host folder through this service: only one the portal approved (Outside paths).
+        for m in body.mounts:
+            if m.path.strip():
+                require_reach(m.path.strip(), "analysis Files: a system mount")
         saved = set_system_mounts([m.dict() for m in body.mounts])
         return {"mounts": saved}
 
